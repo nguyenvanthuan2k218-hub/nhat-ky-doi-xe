@@ -820,6 +820,15 @@ html:not(.role-quanly):not(.role-ketoan) #export,html:not(.role-quanly):not(.rol
       </form>
       <p class="m-err" id="rf-err" role="alert" hidden></p>
     </section>
+    <section aria-label="Tổng số lít theo xe" data-histhide>
+      <div class="sec-head"><h2 id="rf-sum-title">Tổng theo xe</h2></div>
+      <div class="scroll">
+        <table class="trips" style="min-width:480px">
+          <thead><tr><th>Xe</th><th>Số lần đổ</th><th>Tổng số lít</th><th>Tổng tiền</th></tr></thead>
+          <tbody id="rf-sum-body"></tbody>
+        </table>
+      </div>
+    </section>
     <section aria-label="Danh sách lần đổ dầu" data-histhide>
       <div class="sec-head">
         <h2 id="rf-title">Các lần đổ dầu</h2>
@@ -829,15 +838,6 @@ html:not(.role-quanly):not(.role-ketoan) #export,html:not(.role-quanly):not(.rol
         <table class="trips" style="min-width:680px">
           <thead><tr><th class="sel-col"><input type="checkbox" id="rf-all" aria-label="Chọn tất cả các lần đổ đang hiện" title="Chọn tất cả"></th><th>Ngày</th><th>Biển số</th><th>Người đổ</th><th>Số lít</th><th>Thành tiền</th><th class="col-media">Hình ảnh, video</th><th></th></tr></thead>
           <tbody id="rf-body"></tbody>
-        </table>
-      </div>
-    </section>
-    <section aria-label="Tổng số lít theo xe" data-histhide>
-      <div class="sec-head"><h2 id="rf-sum-title">Tổng theo xe</h2></div>
-      <div class="scroll">
-        <table class="trips" style="min-width:480px">
-          <thead><tr><th>Xe</th><th>Số lần đổ</th><th>Tổng số lít</th><th>Tổng tiền</th></tr></thead>
-          <tbody id="rf-sum-body"></tbody>
         </table>
       </div>
     </section>
@@ -3772,7 +3772,33 @@ html:not(.role-quanly):not(.role-ketoan) #export,html:not(.role-quanly):not(.rol
     }
     // 3. Sổ đổ dầu
     var cols3=[{h:'Ngày',w:14,fmt:'dd/mm/yyyy',al:'left'},{h:'Biển số xe',w:15,al:'left'},{h:'Người đổ dầu',w:20,al:'left'},{h:'Số lít',w:12,fmt:L1,sum:true},{h:'Thành tiền',w:18,fmt:MONEY,sum:true},{h:'Số tệp hình ảnh, video',w:14,fmt:'#,##0'},{h:'Ghi lúc',w:20,fmt:'dd/mm/yyyy hh:mm',al:'left'}];
-    if(want('refuel')) sheet('Sổ đổ dầu','Sổ đổ dầu',cols3,refuels.map(function(x){return [new Date(x.date),fmtPlate(x.plate),x.by||'',x.liters,x.cost,(x.media||[]).length,atDate(x.at)];}),{totals:true,totalLabel:'Tổng'});
+    function vehStats(list){
+      var m={};list.forEach(function(x){var o=m[x.plate]||(m[x.plate]={plate:x.plate,n:0,l:0,c:0,ac:false});o.n++;o.l+=x.liters||0;if(x.cost!=null){o.c+=x.cost;o.ac=true;}});
+      return Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return b.l-a.l;});
+    }
+    function vehTable(ws,r0){
+      var V=vehStats(refuels), bd={top:{style:'thin',color:{argb:XLINE}},bottom:{style:'thin',color:{argb:XLINE}},left:{style:'thin',color:{argb:XLINE}},right:{style:'thin',color:{argb:XLINE}}};
+      var tc=ws.getCell(r0,1);tc.value='Tổng hợp theo xe';tc.font={name:'Calibri',size:13,bold:true,color:{argb:XG}};ws.getRow(r0).height=24;
+      [[1,'Biển số xe'],[3,'Số lần đổ'],[4,'Tổng lít'],[5,'Tổng tiền']].forEach(function(h){ws.getCell(r0+1,h[0]).value=h[1];});
+      function st(r,ci,o){var c=ws.getCell(r,ci);c.font=o.font;if(o.fill) c.fill=o.fill;c.border=o.border;c.alignment={vertical:'middle',horizontal:ci<3?'left':'right',indent:ci===1?1:0};}
+      for(var ci=1;ci<=5;ci++) st(r0+1,ci,{font:{name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}},fill:xFill(XG),border:bd});
+      ws.getRow(r0+1).height=24;
+      var tn=0,tl=0,tm=0,anyM=false;
+      V.forEach(function(v,i){
+        var r=r0+2+i;tn+=v.n;tl+=v.l;if(v.ac){tm+=v.c;anyM=true;}
+        ws.getCell(r,1).value=fmtPlate(v.plate);ws.getCell(r,3).value=v.n;ws.getCell(r,4).value=v.l;ws.getCell(r,5).value=v.ac?v.c:null;
+        for(var cj=1;cj<=5;cj++) st(r,cj,{font:{name:'Calibri',size:11,color:{argb:XINK}},fill:i%2?xFill(XZEB):null,border:bd});
+        ws.getCell(r,3).numFmt='#,##0';ws.getCell(r,4).numFmt=L1;ws.getCell(r,5).numFmt=MONEY;ws.getRow(r).height=21;
+      });
+      var rt=r0+2+V.length;
+      ws.getCell(rt,1).value='Cả đội';ws.getCell(rt,3).value=tn;ws.getCell(rt,4).value=tl;ws.getCell(rt,5).value=anyM?tm:null;
+      for(var ck=1;ck<=5;ck++) st(rt,ck,{font:{name:'Calibri',size:11,bold:true,color:{argb:XINK}},fill:xFill(XSOFT),border:{top:{style:'medium',color:{argb:XG}},bottom:{style:'medium',color:{argb:XG}}}});
+      ws.getCell(rt,3).numFmt='#,##0';ws.getCell(rt,4).numFmt=L1;ws.getCell(rt,5).numFmt=MONEY;ws.getRow(rt).height=24;
+      ws.getRow(rt+1).height=12;
+      for(var mr=r0+1;mr<=rt;mr++) ws.mergeCells(mr,1,mr,2);
+      for(var ar=r0+1;ar<=rt;ar++) ws.getCell(ar,1).alignment={vertical:'middle',horizontal:'left',indent:1};
+    }
+    if(want('refuel')) sheet('Sổ đổ dầu','Sổ đổ dầu',cols3,refuels.map(function(x){return [new Date(x.date),fmtPlate(x.plate),x.by||'',x.liters,x.cost,(x.media||[]).length,atDate(x.at)];}),{totals:true,totalLabel:'Tổng',pre:refuels.length?{rows:vehStats(refuels).length+4,draw:function(ws,r0){vehTable(ws,r0);}}:null});
     // 4. Hành trình
     var cols4=[{h:'Bắt đầu chạy',w:20,fmt:'dd/mm/yyyy hh:mm',al:'left'},{h:'Biển số xe',w:15,al:'left'},{h:'Tài xế',w:24,al:'left'},{h:'Nơi đi',w:32,al:'left',wrap:true},{h:'Nơi đến',w:32,al:'left',wrap:true},{h:'Quãng đường (km)',w:18,fmt:L1,sum:true},{h:'Ghi lúc',w:20,fmt:'dd/mm/yyyy hh:mm',al:'left'}];
     function driverStats(list){
@@ -3800,7 +3826,7 @@ html:not(.role-quanly):not(.role-ketoan) #export,html:not(.role-quanly):not(.rol
       for(var ar=r0+1;ar<=rt;ar++) ws.getCell(ar,1).alignment={vertical:'middle',horizontal:'left',indent:1};
       return rt-r0+1;
     }
-    if(want('trips')) sheet('Sổ hành trình','Sổ hành trình xe',cols4,tripsL.map(function(t){return [new Date(t.start),fmtPlate(t.plate),t.driver,t.from,t.to,t.km,atDate(t.at)];}),{totals:true,totalLabel:'Tổng',after:drvTable,notes:tripsL.length?['Tổng số chuyến trong kỳ: '+tripsL.length+'.','Quãng đường tính theo tuyến đã lưu hoặc Google Maps (chuyến hai chiều đã nhân đôi), chỉ để tham khảo; số km thực tế xem ở dữ liệu Adsun.']:[]});
+    if(want('trips')) sheet('Sổ hành trình','Sổ hành trình xe',cols4,tripsL.map(function(t){return [new Date(t.start),fmtPlate(t.plate),t.driver,t.from,t.to,t.km,atDate(t.at)];}),{totals:true,totalLabel:'Tổng',pre:tripsL.length?{rows:driverStats(tripsL).length+4,draw:function(ws,r0){var nD=driverStats(tripsL).length;drvTable(ws,r0);ws.getRow(r0+nD+3).height=12;}}:null,notes:tripsL.length?['Tổng số chuyến trong kỳ: '+tripsL.length+'.','Quãng đường tính theo tuyến đã lưu hoặc Google Maps (chuyến hai chiều đã nhân đôi), chỉ để tham khảo; số km thực tế xem ở dữ liệu Adsun.']:[]});
     // 5. Sửa chữa và bảo dưỡng
     var cols5=[{h:'Ngày',w:14,fmt:'dd/mm/yyyy',al:'left'},{h:'Biển số xe',w:15,al:'left'},{h:'Loại',w:13,al:'left'},{h:'Nội dung',w:46,al:'left',wrap:true},{h:'Nơi thực hiện',w:26,al:'left',wrap:true},{h:'Chi phí',w:18,fmt:MONEY,sum:true},{h:'Bảo hành',w:50,al:'left',wrap:true},{h:'Số tệp đính kèm',w:12,fmt:'#,##0'},{h:'Ghi lúc',w:20,fmt:'dd/mm/yyyy hh:mm',al:'left'}];
     if(want('maint')) sheet('Sửa chữa & bảo dưỡng','Sửa chữa và bảo dưỡng',cols5,maintL.map(function(m){return [new Date(m.date),fmtPlate(m.plate),KIND_TXT[m.kind],m.desc,m.place||null,m.cost,warrText(m)||null,(m.media||[]).length,atDate(m.at)];}),{totals:true,totalLabel:'Tổng',rowH:24});
