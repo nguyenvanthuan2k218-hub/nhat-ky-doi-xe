@@ -3903,24 +3903,27 @@ html:not(.role-quanly):not(.role-ketoan) #export,html:not(.role-quanly):not(.rol
     if(!total){showNotice(zids?'Các lần đổ đã chọn chưa có hình ảnh nào để tải.':'Tháng này chưa có hình ảnh, tệp nào để tải.');setTimeout(function(){if($('notice').textContent.indexOf('chưa có hình ảnh')>=0) showNotice('');},4000);return;}
     var old=btn.textContent;btn.disabled=true;
     try{
-      var zip=new JSZip(),done=0,used={},csv=['Tên tệp;Ngày;Biển số;'+(key==='refuel'?'Số lít;Thành tiền':'Loại;Nội dung;Chi phí')];
+      var zipName=(key==='refuel'?'hinh-anh-do-dau':'hoa-don-sua-chua')+(zids?'-da-chon':'')+'-thang-'+P.label.replace(/[^0-9\/]/g,'').split('/').reverse().join('-');
+      var zip=new JSZip(),root=zip.folder(zipName),done=0,usedDir={},csv=['Thư mục;Tên tệp;Ngày;Biển số;'+(key==='refuel'?'Số lít;Thành tiền':'Loại;Nội dung;Chi phí')];
+      function safe(t){return String(t||'').replace(/[\\\/:*?"<>|\r\n\t]+/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');}
       function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
       for(var i=0;i<recs.length;i++){
-        var x=recs[i],d=new Date(x.date),ds=d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate());
+        var x=recs[i],d=new Date(x.date),ds=p2(d.getUTCDate())+'-'+p2(d.getUTCMonth()+1)+'-'+d.getUTCFullYear();
+        var dn=fmtPlate(x.plate)+' - '+ds+(key==='refuel'?'':' - '+safe(x.desc).slice(0,40));
+        if(usedDir[dn]){usedDir[dn]++;dn=dn+' (lần '+usedDir[dn]+')';}else usedDir[dn]=1;
+        var dir=root.folder(dn), nImg=0, nVid=0, nFile=0;
         for(var j=0;j<x.media.length;j++){
           btn.textContent='Đang gom '+(++done)+'/'+total+'…';
           var m=x.media[j],b=await blobOf(m);
-          var base=ds+'_'+fmtPlate(x.plate)+'_'+(key==='refuel'?'do-dau':slug(x.desc)),fn=base+'-'+(j+1)+extOf(m);
-          while(used[fn]) fn=base+'-'+(j+1)+'-'+(++used[fn])+extOf(m);
-          used[fn]=1;
-          zip.file(fn,b);
-          csv.push([q(fn),q(dmyFull(x.date)),q(fmtPlate(x.plate))].concat(key==='refuel'?[q(String(x.liters).replace('.',',')),q(x.cost==null?'':x.cost)]:[q(KIND_TXT[x.kind]),q(x.desc),q(x.cost==null?'':x.cost)]).join(';'));
+          var fn=(m.type==='video'?'video-'+(++nVid):m.type==='file'?'tep-'+(++nFile):'anh-'+(++nImg))+extOf(m);
+          dir.file(fn,b);
+          csv.push([q(dn),q(fn),q(dmyFull(x.date)),q(fmtPlate(x.plate))].concat(key==='refuel'?[q(String(x.liters).replace('.',',')),q(x.cost==null?'':x.cost)]:[q(KIND_TXT[x.kind]),q(x.desc),q(x.cost==null?'':x.cost)]).join(';'));
         }
       }
-      zip.file('danh-sach.csv','\ufeff'+csv.join('\r\n'));
+      root.file('danh-sach.csv','\ufeff'+csv.join('\r\n'));
       btn.textContent='Đang nén…';
       var out=await zip.generateAsync({type:'blob',compression:'STORE'});
-      await dl.save({filename:(key==='refuel'?'hinh-anh-do-dau':'hoa-don-sua-chua')+(zids?'-da-chon':'')+'-thang-'+P.label.replace(/[^0-9\/]/g,'').split('/').reverse().join('-')+'.zip',data:out});
+      await dl.save({filename:zipName+'.zip',data:out});
     }catch(e){
       if(!(e&&e.code==='declined')) showNotice('Chưa tải được hình ảnh. Hãy thử lại.');
     }
