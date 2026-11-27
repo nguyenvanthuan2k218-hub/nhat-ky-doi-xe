@@ -3685,35 +3685,53 @@ html:not(.role-quanly):not(.role-ketoan) #export,html:not(.role-quanly):not(.rol
       {h:'Số lần sửa chữa, bảo dưỡng',w:15,fmt:'#,##0',sum:true},{h:'Chi phí sửa chữa, bảo dưỡng',w:18,fmt:MONEY,sum:true}
     ];
     var tkBy={};tripsL.forEach(function(t){if(t.km!=null) tkBy[t.plate]=(tkBy[t.plate]||0)+t.km;});
-    var usedTripKm=false;
+    var usedTripKm=false, usedCalc=false, sQ=0,sD=0,sA=0,sK=0;
+    var curRateMonth=monthOfMs(P.to-1);
     var rows1=A.rows.map(function(r){
       var rf=rfBy[r.id],mt=mtBy[r.id];
       var kmV=hasFuel&&r.anyKm?r.km:(tkBy[r.id]!=null?tkBy[r.id]:null);
       if(!(hasFuel&&r.anyKm)&&kmV!=null) usedTripKm=true;
+      var Qv=hasFuel&&r.anyQ?r.Q:null, Av=hasFuel&&r.anyA?r.A:null;
+      var dv=hasFuel&&r.cq>0?r.ca-r.cq:null, pv=hasFuel&&r.pct!=null?r.pct/100:null, avg=hasFuel?r.avg:null;
+      if(Qv==null||Av==null){
+        var rate=ivRate(normPlate(r.id),curRateMonth), la=rf?rf.l:null;
+        if(Av==null&&la!=null){Av=la;usedCalc=true;}
+        if(Qv==null&&kmV!=null&&rate!=null){Qv=kmV*rate/100;usedCalc=true;}
+        if(Qv!=null&&Av!=null&&Qv>0){dv=Av-Qv;pv=dv/Qv;sQ+=Qv;sD+=dv;}
+        if(Av!=null&&kmV>0){avg=Av/kmV*100;sA+=Av;sK+=kmV;}
+      }
       return [fmtPlate(r.id),r.driver||'',r.trips,r.nd,
-        kmV,hasFuel&&r.anyQ?r.Q:null,hasFuel&&r.anyA?r.A:null,
-        hasFuel&&r.cq>0?r.ca-r.cq:null,hasFuel&&r.pct!=null?r.pct/100:null,hasFuel?r.avg:null,
+        kmV,Qv,Av,dv,pv,avg,
         rf?rf.l:null,rf&&rf.ac?rf.c:null,mt?mt.n:0,mt&&mt.ac?mt.c:null];
     });
     var tv1=[];tv1[3]=T.nd;tv1[8]=hasFuel&&T.pct!=null?T.pct/100:null;tv1[9]=hasFuel?T.avg:null;
+    if(usedCalc){tv1[8]=sQ>0?sD/sQ:null;tv1[9]=sK>0?sA/sK*100:null;}
     var notes1=['Chênh lệch và mức trung bình chỉ tính các tháng của xe có đủ số km, định mức và lít thực tế. Ngưỡng cảnh báo vượt định mức: '+nf2.format(threshold)+'%.'];
+    if(usedCalc) notes1.push('Xe nào chưa nhập lít thực tế hoặc số km trong sổ Định mức dầu thì được tính tự động: lít thực tế = tổng lít trong Sổ đổ dầu, số km = tổng quãng đường Sổ hành trình, lít theo định mức = số km × định mức gần nhất của xe ÷ 100.');
     if(usedTripKm) notes1.push('Xe nào chưa nhập số km trong sổ Định mức dầu thì cột Số km lấy bằng tổng quãng đường các chuyến trong Sổ hành trình.');
-    if(!hasFuel) notes1.push('Số km, lít định mức và lít thực tế được nhập theo tháng nên báo cáo tuần/ngày tùy chọn để trống các cột đó. Chọn Tháng hoặc Năm để xem đầy đủ.');
+
     if(want('sum')) sheet('Tổng hợp','Tổng hợp theo xe',cols1,rows1,{pre:preBlock('Chi tiết theo từng xe'),totals:true,totalVals:tv1,style:pctStyle(8),totalStyle:function(tr){var c=tr.getCell(9);if(T.pct!=null&&hasFuel){var st=statusOf(T.pct);c.font={name:'Calibri',size:11,bold:true,color:{argb:st==='over'?'FFB3261E':st==='slight'?'FF8A5A00':'FF138A42'}};}},notes:notes1});
     // 2. Định mức dầu
     if(hasFuel&&want('fuel')){
       var cols2=[{h:'Tháng',w:12,al:'left'},{h:'Biển số xe',w:15,al:'left'},{h:'Định mức (L/100km)',w:14,fmt:'0.0#'},{h:'Số km',w:12,fmt:L1,sum:true},{h:'Lít theo định mức',w:14,fmt:L1,sum:true},{h:'Lít thực tế',w:12,fmt:L1,sum:true},{h:'Chênh lệch (lít)',w:14,fmt:LF,sum:true},{h:'Chênh lệch (%)',w:13,fmt:PCT}];
-      var rows2=[];
+      var rows2=[], calc2=false, s2Q=0, s2D=0, mTk={}, mRf={};
+      Object.keys(trips).forEach(function(k){var t=trips[k];if(t.km==null) return;var kk=monthOfMs(t.start)+'|'+t.plate;mTk[kk]=(mTk[kk]||0)+t.km;});
+      Object.keys(refuel).forEach(function(k){var x=refuel[k];if(x.liters==null) return;var kk=monthOfMs(x.date)+'|'+x.plate;mRf[kk]=(mRf[kk]||0)+x.liters;});
       P.months.forEach(function(m){
         var pm=m.split('-');
         vehicles.forEach(function(v){
-          var x=RV()[docId(m,v.id)];if(!x) return;
-          var vr=variance(x),q=quotaL(x);
-          rows2.push([pm[1]+'/'+pm[0],fmtPlate(v.id),x.rate,effKm(x),q,x.actual,vr?vr.diff:null,vr?vr.pct/100:null]);
+          var x=RV()[docId(m,v.id)];
+          var km=x&&x.km!=null?x.km:mTk[m+'|'+v.id], ac=x&&x.actual!=null?x.actual:mRf[m+'|'+v.id], rt=x&&x.rate!=null?x.rate:ivRate(normPlate(v.id),m);
+          if(!x&&km==null&&ac==null) return;
+          if((x&&(x.km==null||x.actual==null||x.rate==null))||!x) calc2=true;
+          var q=(km!=null&&rt!=null)?km*rt/100:null;
+          var df=(q!=null&&q>0&&ac!=null)?ac-q:null;
+          if(df!=null){s2Q+=q;s2D+=df;}
+          rows2.push([pm[1]+'/'+pm[0],fmtPlate(v.id),rt,km,q,ac,df,df!=null?df/q:null]);
         });
       });
-      var tv2=[];tv2[7]=T.pct!=null?T.pct/100:null;
-      sheet('Định mức dầu','Định mức dầu và lít thực tế',cols2,rows2,{pre:preBlock('Chi tiết định mức dầu theo tháng và từng xe'),totals:true,totalLabel:'Tổng',totalVals:tv2,style:pctStyle(7)});
+      var tv2=[];tv2[7]=T.pct!=null?T.pct/100:null;if(calc2) tv2[7]=s2Q>0?s2D/s2Q:null;
+      sheet('Định mức dầu','Định mức dầu và lít thực tế',cols2,rows2,{notes:calc2?['Ô nào chưa nhập trong sổ Định mức dầu được tính tự động: lít thực tế = tổng lít Sổ đổ dầu của tháng, số km = tổng quãng đường Sổ hành trình, định mức = mức gần nhất của xe.']:null,pre:preBlock('Chi tiết định mức dầu theo tháng và từng xe'),totals:true,totalLabel:'Tổng',totalVals:tv2,style:pctStyle(7)});
     }
 
     // 7. Đối chiếu giữa các lần đổ dầu
@@ -3854,6 +3872,20 @@ html:not(.role-quanly):not(.role-ketoan) #export,html:not(.role-quanly):not(.rol
     if(P.type==='week'){var iw=isoWeekOf(P.from);return base+'-tuan-'+iw.y+'-'+p2(iw.w)+'.xlsx';}
     return base+'-thang-'+y+'-'+p2(d.getUTCMonth()+1)+'.xlsx';
   }
+  function withImg(){try{return localStorage.getItem('phucan-xl-img')==='1';}catch(e){return false;}}
+  Array.prototype.forEach.call(document.querySelectorAll('.xl-btn'),function(b){
+    var k=b.getAttribute('data-xl'); if(k!=='sum'&&k!=='refuel'&&k!=='maint') return;
+    var lb=document.createElement('label');lb.className='xl-img';lb.style.cssText='display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap';
+    lb.innerHTML='<input type="checkbox" style="width:18px;height:18px"> Kèm hình ảnh (file nặng hơn)';
+    var cb=lb.firstChild; cb.checked=withImg();
+    cb.addEventListener('change',function(){
+      try{localStorage.setItem('phucan-xl-img',cb.checked?'1':'0');}catch(e){}
+      Array.prototype.forEach.call(document.querySelectorAll('.xl-img input'),function(o){o.checked=cb.checked;});
+    });
+    b.parentNode.insertBefore(lb,b);
+    function vis(){lb.style.display=b.hidden?'none':'inline-flex';}
+    vis(); new MutationObserver(vis).observe(b,{attributes:true,attributeFilter:['hidden']});
+  });
   async function exportXlsx(btn){
     var key=btn.getAttribute('data-xl');
     if(!dl||!window.ExcelJS||!can('exp')) return;
@@ -3869,8 +3901,8 @@ html:not(.role-quanly):not(.role-ketoan) #export,html:not(.role-quanly):not(.rol
       if(key==='iv'){var is0=ivSel();subPre='Xe: '+is0.pText+' · từ lần đổ ngày '+dmyFull(is0.F*864e5)+' đến lần đổ ngày '+dmyFull(is0.T*864e5);}
       if(key==='cmp'){var cs0=cmpSel();subPre='Xe: '+cs0.pText+' · '+cs0.n+' tháng, đến '+mLabel(cs0.end);}
       var wb=makeXlsx(P,A,key==='sum'?null:[key],xids,subPre);
-      btn.textContent='Đang thêm hình ảnh…';
-      await addImageSheets(wb,P,key,xids);
+      if(withImg()) btn.textContent='Đang thêm hình ảnh…';
+      if(withImg()&&(key==='sum'||key==='refuel'||key==='maint')) await addImageSheets(wb,P,key,xids);
       var buf=await wb.xlsx.writeBuffer();
       await dl.save({filename:xlsxName(P,key,!!xids),data:buf});
     }catch(e){
